@@ -129,3 +129,9 @@
 
 .update-ready{border-color:var(--teal);color:var(--teal);font-weight:700}
 .flow-card .stack{gap:8px}.flow-card small{font-weight:400;color:var(--muted)}.flow-card .eyebrow{margin-bottom:6px;color:var(--teal)}
+.home-section{margin-top:34px}.flow-on{border:2px solid var(--teal)}
+.flow-steps{list-style:none;padding:0;margin:22px 0 0}.flow-step{display:flex;gap:12px;align-items:flex-start;margin:0 0 10px}.flow-step .num{min-width:26px;text-align:right;padding-top:15px;font-weight:750;color:var(--muted);font-size:13px}
+.flow-step-body{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}.flow-step-body .or{font-size:11px;font-weight:700;color:var(--muted);padding-left:6px}
+.flow-step-open{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;background:var(--surface,#fff);border:1px solid var(--line);color:inherit;font-weight:400}.flow-step-open strong{font-weight:650}.flow-step-open small,.flow-step-skip small{color:var(--muted);font-size:12px}
+.flow-step.current .flow-step-open{border:2px solid var(--teal)}.flow-step.current .num{color:var(--teal)}
+.flow-step-skip{display:flex;flex-direction:column;padding:12px 16px;border:1px dashed var(--line);border-radius:12px;opacity:.7}

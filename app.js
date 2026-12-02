@@ -9,10 +9,10 @@ import {briefLink,briefText,pickChecklist,flowNext,flowStart,flowPosition,active
 import {FUEL_LINK,fuelEndurance,duration,fuelText,applyFuel} from './fuel.js';
 import {parse,replaceBlock,moveTask,revision,latest,newState,openChecklist,tasks,current,complete,setItem,saveDraft,restore,restart,nextChecklist,validateState,syncBundled,automaticTarget} from './core.js';
 
-const BUILD='28';
+const BUILD='29';
 const DEFAULT_LIBRARY='https://raw.githubusercontent.com/marpa96/Flight-Checklists/flitechek-library/library.flitechek.json';
 let checkedLibraryThisSession=false;
-let selectedGroup=null,extraFiltersOpen=false,filtersOpen=false;
+let selectedFlow=null,selectedGroup=null,extraFiltersOpen=false,filtersOpen=false;
 const KEY='flitechek.state.v1', $=s=>document.querySelector(s), main=$('#main');
 let state, page='menu', editorMode='visual', error='', locked=false, confirmAction=null, backupCandidate=null;
 let appUpdate=null,libraryFlows,libraryCandidate=null,librarySource='',libraryMessage='',libraryBusy=false;
@@ -34,7 +34,7 @@ function open(id){savePosition();if(change(s=>openChecklist(s,id),false)){page='
 function render(){
   if(!state)return;
   const oldScroll=main.scrollTop;
-  main.innerHTML=page==='brief'?briefPage():page==='library-import'?libraryImport():page==='fuel'?fuelCalculator():page==='run'&&active()?runner():page==='history'?history():page==='setup'?setup():page==='settings'?settings():library(page==='emergency');
+  main.innerHTML=page==='brief'?briefPage():page==='library-import'?libraryImport():page==='fuel'?fuelCalculator():page==='run'&&active()?runner():page==='history'?history():page==='setup'?setup():page==='settings'?settings():page==='flow'?flowPage():library(page==='emergency');
   main.scrollTop=oldScroll;
   $('#resume').hidden=!active()||page==='run';
   document.querySelectorAll('.bottom [data-action]').forEach(b=>b.setAttribute('aria-current',b.dataset.action===page?'page':'false'));
@@ -60,27 +60,41 @@ function profileCard(){
  return key==='flight_rules'?`<label>${label}<select data-profile="${key}"><option value="">All / no filter</option>${options.map(v=>`<option ${profile[key]===v?'selected':''}>${escape(v)}</option>`).join('')}</select></label>`:`<label>${label}<input data-profile="${key}" list="profile-${key}" value="${escape(profile[key]||'')}" placeholder="All / enter ${label.toLowerCase()}" autocomplete="off"><datalist id="profile-${key}">${options.map(v=>`<option value="${escape(v)}"></option>`).join('')}</datalist></label>`;
  }).map((field,index)=>index===2?`<details id="extra-filters" ${extraFiltersOpen?'open':''}><summary>Additional filters${profile.tail_numbers||profile.airfields?' · active':''}</summary>${field}`:index===3?field+'</details>':field).join('')}${button('clear-profile','Clear filters','quiet')}<p class="help">${escape(profileLabel(profile))}. Filters are saved on this device.</p></details>`;
 }
-// Flows you start yourself: Next then walks you through it in order, whatever the filters say.
-function flowCard(){
+// ---------- flows ----------
+// Flows you start yourself: Next then walks you through them in order, whatever the filters say.
+const procedureTitle=p=>state.checklists.find(c=>(c.metadata?.procedure??c.title)===p)?.title??p;
+const flowLabel=f=>[...f.aircraft_models,...f.flight_rules].filter(v=>v!=='*').join(' · ')||'Any aircraft';
+function flowsSection(){
  const flows=state.flows||[];if(!flows.length)return '';
- const f=activeFlow(state);
- if(!f)return `<div class="card flow-card"><h3>Flows</h3><p class="help">Start a flow and FliteChek takes you through its checklists in order.</p><div class="stack">${flows.map(x=>button('flow-start',`▶ ${escape(x.title)}${flowApplies(x,state.flightProfile)?'':` <small>· for ${escape(x.aircraft_models.join(', '))}</small>`}`,'outline full',`data-flow="${escape(x.id)}"`)).join('')}</div></div>`;
- const at=flowPosition(state,f);let body;
- if(at>=0&&run()&&!complete(run()))body=button('resume',`Continue: ${escape(active().title)} →`,'primary full');
- else{
-  const options=at>=0?(flowNext(state,applies)?.options||[]):flowStart(state,f,applies).options;
-  body=options.length?options.map((n,i)=>button('open',`${i?'or: ':at>=0?'Next: ':'Start: '}${escape(n.title)} →`,i?'outline full':'primary full',`data-id="${escape(n.id)}" data-flow="${escape(f.id)}"`)).join(''):`<p class="help">${at>=0?'You’ve reached the end of this flow.':'None of this flow’s checklists fit your flight filters.'}</p>`;
- }
- return `<div class="card flow-card"><div class="eyebrow">FLOW${at>=0?` · STEP ${at+1} OF ${f.steps.length}`:' · STARTED'}</div><h3>${escape(f.title)}</h3><div class="stack">${body}${button('flow-stop','Stop flow','quiet')}</div></div>`;
+ return `<h1 class="home-section">Flows</h1><div class="category-grid">${flows.map(f=>{const on=state.activeFlow===f.id,at=on?flowPosition(state,f):-1;
+  return button('flow-page',`<strong>${escape(f.title)}</strong><span>${on?(at>=0?`Step ${at+1} of ${f.steps.length}`:'Started'):`${f.steps.length} steps`} ›</span>`,'category-button'+(on?' flow-on':''),`data-flow="${escape(f.id)}"`);}).join('')}</div>`;
+}
+function flowActions(f){
+ const at=flowPosition(state,f);
+ if(at>=0&&run()&&!complete(run()))return button('resume',`Continue: ${escape(active().title)} →`,'primary full');
+ const options=at>=0?(flowNext(state,applies)?.options||[]):flowStart(state,f,applies).options;
+ return options.length?options.map((n,i)=>button('open',`${i?'or: ':at>=0?'Next: ':'Start: '}${escape(n.title)} →`,i?'outline full':'primary full',`data-id="${escape(n.id)}" data-flow="${escape(f.id)}"`)).join(''):`<p class="help">${at>=0?'You’ve reached the end of this flow.':'None of this flow’s checklists fit your flight filters.'}</p>`;
+}
+function flowPage(){
+ const f=(state.flows||[]).find(f=>f.id===selectedFlow);
+ if(!f)return button('menu','← Checklists','outline')+'<p class="help">This flow is no longer in your library.</p>';
+ const on=state.activeFlow===f.id,at=on?flowPosition(state,f):-1;
+ let html=`${button('menu','← Checklists','outline')}<h1>${escape(f.title)}</h1><p class="subtitle">${escape(flowLabel(f))} · ${on?(at>=0?`Step ${at+1} of ${f.steps.length}`:'Started'):`${f.steps.length} steps`}</p>`;
+ html+=`<div class="stack">${on?flowActions(f)+button('flow-stop','Stop flow','quiet full'):button('flow-start',state.activeFlow?'Start this flow instead':'Start flow','primary full',`data-flow="${escape(f.id)}"`)}</div>`;
+ if(!on&&!flowApplies(f,state.flightProfile))html+=`<p class="help">This flow is for ${escape(flowLabel(f))}. You can still start it; each step uses the checklist that fits your flight filters.</p>`;
+ html+='<ol class="flow-steps">'+f.steps.map((step,i)=>{
+  const options=step.map(p=>pickChecklist(state,p,applies,{emergency:false})).filter(Boolean);
+  const body=options.length?options.map(c=>button('open',`<strong>${escape(c.title)}</strong><small>${escape(variantLabel(c))}</small>`,'flow-step-open',`data-id="${escape(c.id)}" data-flow="${escape(f.id)}"`)).join('<span class="or">or</span>'):`<div class="flow-step-skip"><strong>${escape(step.map(procedureTitle).join(' or '))}</strong><small>Nothing fits your flight filters, so this step is skipped.</small></div>`;
+  return `<li class="flow-step${i===at?' current':''}${options.length?'':' skipped'}"><span class="num">${i+1}</span><div class="flow-step-body">${body}</div></li>`;
+ }).join('')+'</ol>';
+ return html;
 }
 function library(emergency){
  const home=page==='menu';
  const groups=grouped(state.checklists,state.flightProfile,emergency,{includeEmpty:home,folders:state.libraryFolders||[]}).filter(g=>page!=='category'||g.group===selectedGroup);
  let html=`<h1>${emergency?'Emergency procedures':page==='category'?escape(selectedGroup):page==='search'?'Search checklists':'Checklists'}</h1>`;
  if(!home)html+=`${button('menu','← Categories','outline')}<p class="subtitle">${escape(profileLabel(state.flightProfile))}</p>${button('open-filters','Change flight filters','outline')}`;
- const inFlow=home&&!!activeFlow(state)&&flowPosition(state)>=0; // the flow card offers Continue / Next instead
- if(home&&!inFlow&&active()&&applies(active(),state.flightProfile))html+=`<div class="card"><h3>${escape(active().title)}</h3>${button('resume','Resume checklist →','outline full')}</div>`;
- if(home)html+=flowCard();
+ if(home&&active()&&applies(active(),state.flightProfile))html+=`<div class="card"><h3>${escape(active().title)}</h3>${button('resume','Resume checklist →','outline full')}</div>`;
  if(home){html+='<div class="category-grid">';for(const {group,items} of groups)html+=button('category',`<strong>${escape(group)}</strong><span>${new Set(items.map(c=>c.title)).size} checklists ›</span>`,'category-button',`data-group-name="${escape(group)}"`);html+='</div>'+(groups.length?'':'<p class="help">No applicable checklists. Change or clear your flight filters.</p>')+button('search-all','Search all checklists','outline full');}
  else {
  html+=`<label for="search">Find a procedure</label><input id="search" placeholder="Search applicable checklists…" type="search"><div id="procedures">`;
@@ -90,7 +104,7 @@ function library(emergency){
  }html+='</section>';}
  html+=`</div><p id="no-results" class="help" ${groups.length?'hidden':''}>No applicable checklists. Change or clear your flight filters.</p>`;
  }
- if(home){html+=profileCard()+button('update-checklists',libraryBusy?'Updating…':appUpdate?`Update · new app build ${escape(appUpdate)}`:'Update','outline full'+(appUpdate?' update-ready':''),libraryBusy?'disabled':'')+button('new-flight','New flight…','quiet full');if(confirmAction==='new-flight')html+=confirmation('Clear all checklist progress?','Your checklists and revisions stay saved.','reset-all');}
+ if(home){html+=profileCard()+button('update-checklists',libraryBusy?'Updating…':appUpdate?`Update · new app build ${escape(appUpdate)}`:'Update','outline full'+(appUpdate?' update-ready':''),libraryBusy?'disabled':'')+button('new-flight','New flight…','quiet full');if(confirmAction==='new-flight')html+=confirmation('Clear all checklist progress?','Your checklists and revisions stay saved.','reset-all');html+=flowsSection();}
  return html;
 }
 function headingHTML(b){
@@ -276,7 +290,8 @@ document.addEventListener('click',async e=>{
   if(action==='open-filters'){filtersOpen=true;go('menu');document.getElementById('flight-filters')?.scrollIntoView({block:'start'});return;}
   if(action==='resume'){go('run');restorePosition();return;}
   if(action==='flow-start'){const f=(state.flows||[]).find(f=>f.id===b.dataset.flow);if(!f||!change(s=>{s.activeFlow=f.id;},false))return;
-    const {options}=flowStart(state,f,applies);if(options.length===1)return open(options[0].id);render();return;}
+    const {options}=flowStart(state,f,applies);if(options.length===1)return open(options[0].id);selectedFlow=f.id;go('flow');return;}
+  if(action==='flow-page'){selectedFlow=b.dataset.flow;go('flow');return;}
   if(action==='flow-stop'){if(change(s=>{s.activeFlow=null;},false))render();return;}
   if(action==='open'){if(b.dataset.flow)change(s=>{s.activeFlow=b.dataset.flow;},false);return open(b.dataset.id);}
   if(action==='brief-open'){
