@@ -128,3 +128,4 @@
 .brief-finish{margin-top:22px}
 
 .update-ready{border-color:var(--teal);color:var(--teal);font-weight:700}
+.flow-card .stack{gap:8px}.flow-card small{font-weight:400;color:var(--muted)}.flow-card .eyebrow{margin-bottom:6px;color:var(--teal)}

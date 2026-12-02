@@ -158,6 +158,7 @@ export function validateState(s) {
   // A stale brief (its checklist closed) is tolerated and ignored by the app, never a lockout.
   if(s.brief!=null && (typeof s.brief!=='object'||typeof s.brief.parentId!=='string'||!Number.isInteger(s.brief.line)||typeof s.brief.states!=='object'||s.brief.states===null)) throw new Error('Invalid brief.');
   if(s.flows!=null && !Array.isArray(s.flows)) throw new Error('Invalid flows.');
+  if(s.activeFlow!=null && typeof s.activeFlow!=='string') throw new Error('Invalid active flow.');
   if(s.draft && (typeof s.draft.markdown!=='string' || typeof s.draft.title!=='string' || typeof s.draft.variant!=='string' || typeof s.draft.emergency!=='boolean')) throw new Error('Invalid editing draft.');
   return s;
 }
